@@ -21,16 +21,44 @@
   <pre id="result" aria-live="polite"></pre>
   <script type="module">
     const form = document.querySelector("form");
+    const message = document.querySelector("#message");
+    const submit = form.querySelector("button");
+    const topics = { delivery: "Доставка", pricing: "Стоимость", other: "Другое" };
     const result = document.querySelector("#result");
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const reply = await fetch("/api/triage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: document.querySelector("#message").value }),
-      });
-      result.textContent = JSON.stringify(await reply.json(), null, 2);
+      const text = message.value.trim();
+      if (!text) {
+        result.textContent = "Введите текст заявки.";
+        message.focus();
+        return;
+      }
+
+      submit.disabled = true;
+      message.readOnly = true;
+      result.textContent = "Разбираем заявку…";
+      try {
+        const reply = await fetch("/api/triage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        const data = await reply.json();
+        if (reply.ok && data.status === "ready") {
+          result.textContent = `Тема: ${topics[data.topic]}\n\nЧерновик ответа:\n${data.draft}`;
+        } else if (reply.status === 400 && data.status === "invalid_input") {
+          result.textContent = "Введите текст заявки.";
+        } else {
+          result.textContent = "Нужен ручной разбор. Прочитайте заявку и подготовьте ответ самостоятельно.";
+        }
+      } catch {
+        result.textContent = "Не удалось получить ответ сервера. Разберите заявку вручную.";
+      } finally {
+        submit.disabled = false;
+        message.readOnly = false;
+      }
     });
+    message.addEventListener("input", () => { result.textContent = ""; });
   </script>
 </body>
 </html>
